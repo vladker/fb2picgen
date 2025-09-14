@@ -95,21 +95,21 @@ def validate_lora_prompt(prompt):
     Возвращает True если промт соответствует критериям качества
     """
     # Проверяем длину
-    if len(prompt) < 30 or len(prompt) > 180:
+    if len(prompt) < 30 or len(prompt) > 300:  # Увеличиваем максимальную длину до 300
         return False
 
     # Проверяем, что содержит только допустимые символы
     if not re.match(r'^[a-zA-Z0-9,\s]+$', prompt):
         return False
 
-    # Проверяем количество терминов (должно быть от 4 до 12)
+    # Проверяем количество терминов (должно быть от 4 до 20)
     terms = [t.strip() for t in prompt.split(',') if t.strip()]
-    if len(terms) < 4 or len(terms) > 12:
+    if len(terms) < 4 or len(terms) > 20:  # Увеличиваем максимальное количество терминов до 20
         return False
 
     # Проверяем, что нет слишком длинных терминов
     for term in terms:
-        if len(term) > 25:  # Слишком длинный термин
+        if len(term) > 35:  # Увеличиваем максимальную длину термина до 35
             return False
 
     return True
@@ -123,19 +123,19 @@ def generate_lora_prompt(book_content, model_path):
 Формат: только перечень терминов через запятую, без пояснений и описаний.
 
 Обязательные элементы (в порядке приоритета):
-1. Основной художественный стиль (1-2 термина)
-2. Ключевые визуальные характеристики (2-3 термина)
-3. Цветовая палитра и освещение (1-2 термина)
-4. Дополнительные детали (1-2 термина)
+1. Основной художественный стиль (1-3 термина)
+2. Ключевые визуальные характеристики (3-5 терминов)
+3. Цветовая палитра и освещение (2-3 термина)
+4. Дополнительные детали (2-4 термина)
 
 Примеры хороших промтов:
-- "fantasy art, detailed environment, magical atmosphere, warm lighting, epic scale"
-- "sci-fi environment, cyberpunk cityscape, neon lights, futuristic technology, cinematic"
-- "oil painting, renaissance style, dramatic lighting, historical accuracy, rich colors"
+- "fantasy art, detailed environment, magical atmosphere, warm lighting, epic scale, mystical creatures, ancient castle, glowing effects"
+- "sci-fi environment, cyberpunk cityscape, neon lights, futuristic technology, cinematic, rain effects, flying vehicles, holographic displays"
+- "oil painting, renaissance style, dramatic lighting, historical accuracy, rich colors, detailed textures, classical composition, golden hour"
 
 ВАЖНО: 
 - Только английские термины
-- Максимальная длина: 100-150 символов
+- Максимальная длина: 200-300 символов
 - Без предложений, только термины через запятую
 - Без лишних слов типа "style of", "in the manner of"
 
@@ -163,7 +163,7 @@ def generate_lora_prompt(book_content, model_path):
             {"role": "system", "content": "Ты — технический специалист по созданию промтов для AI."},
             {"role": "user", "content": full_prompt}
         ],
-        max_tokens=100,
+        max_tokens=200,  # Увеличиваем максимальное количество токенов до 200
         temperature=0.3,  # Низкая температура для более предсказуемых результатов
     )
 
@@ -180,8 +180,8 @@ def generate_lora_prompt(book_content, model_path):
 
     # Ограничиваем длину
     words = prompt.split(',')
-    if len(words) > 10:  # Ограничиваем количеством терминов
-        prompt = ','.join(words[:10])
+    if len(words) > 20:  # Ограничиваем количеством терминов до 20
+        prompt = ','.join(words[:20])
 
     # Оптимизируем промт
     prompt = optimize_lora_prompt(prompt)
@@ -189,7 +189,7 @@ def generate_lora_prompt(book_content, model_path):
     # Проверяем качество промта
     if not validate_lora_prompt(prompt):
         # Если промт не прошел проверку, используем запасной вариант
-        prompt = "digital painting, detailed, atmospheric, professional artwork"
+        prompt = "digital painting, detailed, atmospheric, professional artwork, vibrant colors, cinematic lighting"
 
     return prompt.strip()
 
@@ -210,7 +210,7 @@ def generate_scene_prompt(chunk, model_path):
     max_chunk_length = 8000
     chunk = chunk[:max_chunk_length]
 
-    system_prompt = "Ты - опытный иллюстратор. Создай короткое описание визуальной сцены на английском языке для следующего отрывка текста. Описание должно быть кратким (не более 200 символов) и подходить для генерации изображения AI. Используй только ключевые термины через запятую."
+    system_prompt = "Ты - опытный иллюстратор. Создай подробное описание визуальной сцены на английском языке для следующего отрывка текста. Описание должно быть достаточно полным (не более 300 символов) и подходить для генерации изображения AI. Используй только ключевые термины через запятую."
 
     # Инициализация модели
     llm = Llama(
@@ -227,7 +227,7 @@ def generate_scene_prompt(chunk, model_path):
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": f"Отрывок текста: {chunk}"}
         ],
-        max_tokens=100,
+        max_tokens=150,  # Увеличиваем максимальное количество токенов до 150
         temperature=0.7,
     )
 
@@ -236,7 +236,7 @@ def generate_scene_prompt(chunk, model_path):
     # Убедимся, что промт на английском
     if not re.search(r'[a-zA-Z]', prompt):
         # Если промт не содержит английских букв, создаем простой английский промт
-        prompt = "a scene from the book"
+        prompt = "a detailed scene from the book, cinematic composition"
 
     return prompt
 

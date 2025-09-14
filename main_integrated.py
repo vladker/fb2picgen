@@ -8,7 +8,7 @@ from book_analyzer_offline import (
     split_text_into_chunks, generate_scene_prompt,
     generate_lora_prompt, save_prompt
 )
-from flux_generation import generate_image_from_prompt as generate_image_with_memory_optimization
+from flux_generation import generate_image_with_memory_optimization, load_flux_model, unload_flux_model
 import torch
 import gc
 import logging
@@ -66,6 +66,14 @@ def process_book_with_illustrations(book_path, model_path, chunk_size=200):
     print(f"LoRA промт сохранен: {lora_prompt_path}")
     print(f"Длина LoRA промта: {len(lora_prompt)} символов")
 
+    # Явно загружаем модель один раз в начале
+    print("Загрузка модели Flux в память...")
+    try:
+        load_flux_model()
+        print("Модель Flux загружена в память")
+    except Exception as e:
+        print(f"Предупреждение: не удалось заранее загрузить модель: {e}")
+
     # Генерация промтов для каждого блока и создание изображений
     successful_generations = 0
     for i, chunk in enumerate(chunks):
@@ -101,6 +109,14 @@ def process_book_with_illustrations(book_path, model_path, chunk_size=200):
             # Создаем заглушку вместо изображения
             create_placeholder_image(image_path, f"Ошибка генерации: {str(e)[:50]}...")
             continue
+
+    # Явно выгружаем модель в конце
+    print("Выгрузка модели Flux из памяти...")
+    try:
+        unload_flux_model()
+        print("Модель Flux выгружена из памяти")
+    except Exception as e:
+        print(f"Предупреждение: не удалось выгрузить модель: {e}")
 
     # Создание иллюстрированной версии книги только если есть успешные генерации
     if successful_generations > 0:
@@ -142,7 +158,7 @@ def create_placeholder_image(image_path, error_message):
 
 def create_illustrated_book(original_book_path, chunks, book_name, chunk_size):
     """
-    Создает иллюстрированную версию книги с добавлением изображений после каждого блока
+    Создает иллюстрированную версию книги с добавлением изображений перед каждым блоком
     """
     # Определяем формат исходной книги
     book_ext = os.path.splitext(original_book_path)[1].lower()
@@ -157,6 +173,7 @@ def create_illustrated_book(original_book_path, chunks, book_name, chunk_size):
 def create_illustrated_fb2(original_path, chunks, book_name, output_path):
     """
     Создает иллюстрированную FB2 версию книги с встраиванием изображений как binary данные
+    Изображения вставляются перед каждым соответствующим блоком текста
     """
     try:
         import xml.etree.ElementTree as ET
@@ -176,29 +193,63 @@ def create_illustrated_fb2(original_path, chunks, book_name, output_path):
         if body is None:
             raise Exception("Не найден элемент body в FB2 файле")
 
-        # Добавляем изображения и вставляем их в текст
+        # Находим все секции в теле книги
+        sections = body.findall('.//fb:section', namespaces)
+
+        # Если секций нет, работаем с основным телом
+        target_elements = sections if sections else [body]
+
+        # Добавляем изображения в корень документа
+        binary_images = []
         for i in range(len(chunks)):
             image_file_path = f"./illustrations/{book_name}_block_{i + 1}.png"
             if not os.path.exists(image_file_path):
                 continue  # Пропустить, если изображение не создано
 
             # Читаем изображение и кодируем в base64
-            with open(image_file_path, "rb") as img_file:
-                encoded_image = base64.b64encode(img_file.read()).decode('utf-8')
+            try:
+                with open(image_file_path, "rb") as img_file:
+                    encoded_image = base64.b64encode(img_file.read()).decode('utf-8')
 
-            # Создаём ID для изображения
-            image_id = f"image_{i+1}"
+                # Создаём ID для изображения
+                image_id = f"image_{i + 1}"
 
-            # Добавляем binary-тег в корень документа
-            binary_elem = ET.SubElement(root, f'{{{namespaces["fb"]}}}binary')
-            binary_elem.set('id', image_id)
-            binary_elem.set('content-type', 'image/png')
-            binary_elem.text = encoded_image
+                # Добавляем binary-тег в корень документа
+                binary_elem = ET.SubElement(root, f'{{{namespaces["fb"]}}}binary')
+                binary_elem.set('id', image_id)
+                binary_elem.set('content-type', 'image/png')
+                binary_elem.text = encoded_image
 
-            # Добавляем тег <image> в тело после каждого блока
-            p_elem = ET.SubElement(body, f'{{{namespaces["fb"]}}}p')
-            image_elem = ET.SubElement(p_elem, f'{{{namespaces["fb"]}}}image')
-            image_elem.set(f'{{{namespaces["l"]}}}href', f"#{image_id}")
+                binary_images.append(image_id)
+            except Exception as e:
+                print(f"Ошибка при чтении изображения {image_file_path}: {e}")
+                continue
+
+        # Вставляем изображения перед соответствующими секциями
+        if sections and len(binary_images) > 0:
+            # Вставляем изображения перед секциями
+            for i, section in enumerate(sections[:len(binary_images)]):
+                # Находим первый элемент в секции, перед которым вставим изображение
+                first_element = list(section)[0] if len(list(section)) > 0 else None
+
+                if first_element is not None:
+                    # Создаем элемент с изображением
+                    image_p = ET.Element(f'{{{namespaces["fb"]}}}p')
+                    image_elem = ET.SubElement(image_p, f'{{{namespaces["fb"]}}}image')
+                    image_elem.set(f'{{{namespaces["l"]}}}href', f"#{binary_images[i]}")
+
+                    # Вставляем изображение перед первым элементом секции
+                    section.insert(0, image_p)
+        else:
+            # Если нет секций, вставляем все изображения в начало тела
+            for image_id in binary_images:
+                # Создаем элемент с изображением
+                image_p = ET.Element(f'{{{namespaces["fb"]}}}p')
+                image_elem = ET.SubElement(image_p, f'{{{namespaces["fb"]}}}image')
+                image_elem.set(f'{{{namespaces["l"]}}}href', f"#{image_id}")
+
+                # Вставляем изображение в начало тела
+                body.insert(0, image_p)
 
         # Сохраняем обновлённый FB2
         tree.write(output_path, encoding='utf-8', xml_declaration=True)
@@ -206,26 +257,38 @@ def create_illustrated_fb2(original_path, chunks, book_name, output_path):
 
     except Exception as e:
         print(f"Ошибка при создании иллюстрированного FB2: {e}")
+        # Создаем резервную копию оригинального файла
+        try:
+            backup_path = output_path.replace('.fb2', '_backup.fb2')
+            shutil.copy2(original_path, backup_path)
+            print(f"Создана резервная копия: {backup_path}")
+        except:
+            pass
 
 
 def create_illustrated_txt(original_path, chunks, book_name, output_path, chunk_size):
     """
-    Создает иллюстрированную TXT версию книги с ссылками на изображения
+    Создает иллюстрированную TXT версию книги с изображениями перед каждым блоком текста
     """
     # Чтение оригинального текста
     with open(original_path, 'r', encoding='utf-8', errors='ignore') as f:
         original_text = f.read()
 
-    # Создание иллюстрированной версии
-    illustrated_text = ""
+    # Разделение оригинального текста на блоки по словам
     words = original_text.split()
-    image_counter = 1
+    illustrated_text = ""
 
-    for i in range(0, len(words), chunk_size):
-        chunk = ' '.join(words[i:i + chunk_size])
-        illustrated_text += chunk + "\n\n"
-        illustrated_text += f"[Иллюстрация: illustrations/{book_name}_block_{image_counter}.png]\n\n"
-        image_counter += 1
+    # Добавляем изображения перед каждым блоком текста
+    for i in range(len(chunks)):
+        # Добавляем изображение перед блоком
+        image_path = f"illustrations/{book_name}_block_{i + 1}.png"
+        illustrated_text += f"[Иллюстрация: {image_path}]\n\n"
+
+        # Добавляем соответствующий блок текста
+        start_word = i * chunk_size
+        end_word = min((i + 1) * chunk_size, len(words))
+        chunk_text = ' '.join(words[start_word:end_word])
+        illustrated_text += chunk_text + "\n\n"
 
     # Сохранение иллюстрированной версии
     with open(output_path, 'w', encoding='utf-8') as f:
