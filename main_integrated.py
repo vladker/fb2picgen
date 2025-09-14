@@ -1,3 +1,4 @@
+import argparse
 import os
 import shutil
 import time
@@ -11,6 +12,8 @@ from flux_generation import generate_image_from_prompt as generate_image_with_me
 import torch
 import gc
 import logging
+import base64
+import xml.etree.ElementTree as ET
 
 # Настройка логирования
 logging.basicConfig(level=logging.INFO)
@@ -153,45 +156,56 @@ def create_illustrated_book(original_book_path, chunks, book_name, chunk_size):
 
 def create_illustrated_fb2(original_path, chunks, book_name, output_path):
     """
-    Создает иллюстрированную FB2 версию книги с использованием XML-парсера
+    Создает иллюстрированную FB2 версию книги с встраиванием изображений как binary данные
     """
     try:
         import xml.etree.ElementTree as ET
+        import base64
 
         tree = ET.parse(original_path)
         root = tree.getroot()
 
-        # Находим элемент body
-        namespaces = {'fb': 'http://www.gribuser.ru/xml/fictionbook/2.0'}
+        # Определяем пространства имён
+        namespaces = {
+            'fb': 'http://www.gribuser.ru/xml/fictionbook/2.0',
+            'l': 'http://www.w3.org/1999/xlink'
+        }
+
+        # Находим тело книги
         body = root.find('.//fb:body', namespaces)
-
-        if body is not None:
-            # Добавляем иллюстрации после каждого раздела
-            for i in range(len(chunks)):
-                illustration_elem = ET.Element('p')
-                illustration_elem.text = f'[Иллюстрация: illustrations/{book_name}_block_{i + 1}.png]'
-                body.append(illustration_elem)
-
-            tree.write(output_path, encoding='utf-8')
-            print(f"Иллюстрированная FB2 версия сохранена: {output_path}")
-        else:
+        if body is None:
             raise Exception("Не найден элемент body в FB2 файле")
 
-    except ImportError:
-        print("Для обработки FB2 требуется XML-парсер. Установите lxml: pip install lxml")
-        # Резервный вариант обработки
-        with open(original_path, 'r', encoding='utf-8', errors='ignore') as f:
-            content = f.read()
-
-        illustrated_content = content.replace('</body>', '')
+        # Добавляем изображения и вставляем их в текст
         for i in range(len(chunks)):
-            img_reference = f'\n[Иллюстрация: illustrations/{book_name}_block_{i + 1}.png]\n'
-            illustrated_content += img_reference
-        illustrated_content += '</body></FictionBook>'
+            image_file_path = f"./illustrations/{book_name}_block_{i + 1}.png"
+            if not os.path.exists(image_file_path):
+                continue  # Пропустить, если изображение не создано
 
-        with open(output_path, 'w', encoding='utf-8') as f:
-            f.write(illustrated_content)
-        print(f"Иллюстрированная FB2 версия сохранена (упрощенная): {output_path}")
+            # Читаем изображение и кодируем в base64
+            with open(image_file_path, "rb") as img_file:
+                encoded_image = base64.b64encode(img_file.read()).decode('utf-8')
+
+            # Создаём ID для изображения
+            image_id = f"image_{i+1}"
+
+            # Добавляем binary-тег в корень документа
+            binary_elem = ET.SubElement(root, f'{{{namespaces["fb"]}}}binary')
+            binary_elem.set('id', image_id)
+            binary_elem.set('content-type', 'image/png')
+            binary_elem.text = encoded_image
+
+            # Добавляем тег <image> в тело после каждого блока
+            p_elem = ET.SubElement(body, f'{{{namespaces["fb"]}}}p')
+            image_elem = ET.SubElement(p_elem, f'{{{namespaces["fb"]}}}image')
+            image_elem.set(f'{{{namespaces["l"]}}}href', f"#{image_id}")
+
+        # Сохраняем обновлённый FB2
+        tree.write(output_path, encoding='utf-8', xml_declaration=True)
+        print(f"Иллюстрированная FB2 версия сохранена: {output_path}")
+
+    except Exception as e:
+        print(f"Ошибка при создании иллюстрированного FB2: {e}")
 
 
 def create_illustrated_txt(original_path, chunks, book_name, output_path, chunk_size):
@@ -221,8 +235,6 @@ def create_illustrated_txt(original_path, chunks, book_name, output_path, chunk_
 
 
 if __name__ == "__main__":
-    import argparse
-
     parser = argparse.ArgumentParser(description='Создание иллюстрированной книги с AI-генерацией')
     parser.add_argument('book_path', help='Путь к файлу книги (FB2 или TXT)')
     parser.add_argument('--model-path', default='models/Qwen3-4B-Instruct-2507-Q4_K_M.gguf',
