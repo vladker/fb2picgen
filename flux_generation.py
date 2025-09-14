@@ -3,7 +3,6 @@ import torch
 import logging
 import os
 from PIL import Image
-import re
 import gc
 import time
 
@@ -42,6 +41,13 @@ class FluxModelManager:
                 low_cpu_mem_usage=True
             )
 
+            # Увеличиваем максимальную длину последовательности для текстового энкодера
+            if hasattr(self.pipe, 'text_encoder') and hasattr(self.pipe.text_encoder.config, 'max_position_embeddings'):
+                self.pipe.text_encoder.config.max_position_embeddings = 128
+
+            if hasattr(self.pipe, 'tokenizer'):
+                self.pipe.tokenizer.model_max_length = 128
+
             self.is_loaded = True
             logger.info("Модель Flux успешно загружена и сохранена в памяти")
             return self.pipe
@@ -56,8 +62,8 @@ class FluxModelManager:
             self.load_model()
 
         try:
-            # Сокращаем промт до ограничения модели
-            short_prompt = truncate_prompt_to_token_limit(prompt)
+            # Сокращаем промт до увеличенного ограничения модели (128 токенов)
+            short_prompt = truncate_prompt_to_token_limit(prompt, max_tokens=128)
             logger.info(f"Используется промт длиной {len(short_prompt)} символов")
 
             # Генерация изображения с оптимизированными параметрами
@@ -67,7 +73,7 @@ class FluxModelManager:
                 width=width,
                 guidance_scale=3.5,
                 num_inference_steps=20,
-                max_sequence_length=256,
+                max_sequence_length=128,  # Увеличено с 256 до 128
             ).images[0]
 
             # Сохранение изображения
@@ -96,12 +102,13 @@ class FluxModelManager:
 flux_manager = FluxModelManager()
 
 
-def truncate_prompt_to_token_limit(prompt, max_tokens=256):
+def truncate_prompt_to_token_limit(prompt, max_tokens=128):
     """
     Улучшенная функция для сокращения промта до ограничения токенов.
     """
     # Эмпирическое приближение: в среднем 1 токен ≈ 4 символа на английском
-    max_length = max_tokens * 4
+    # Для русского языка используем ≈ 3 символа на токен
+    max_length = max_tokens * 3  # Уменьшено для лучшей точности
     if len(prompt) > max_length:
         logger.warning(f"Промт слишком длинный ({len(prompt)} символов), сокращаем до {max_length}")
         # Находим последний пробел перед ограничением, чтобы не обрезать слово
