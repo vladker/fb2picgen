@@ -196,10 +196,7 @@ def create_illustrated_fb2(original_path, chunks, book_name, output_path):
         # Находим все секции в теле книги
         sections = body.findall('.//fb:section', namespaces)
 
-        # Если секций нет, работаем с основным телом
-        target_elements = sections if sections else [body]
-
-        # Добавляем изображения в корень документа
+        # Добавляем изображения в корень документа и собираем их IDs
         binary_images = []
         for i in range(len(chunks)):
             image_file_path = f"./illustrations/{book_name}_block_{i + 1}.png"
@@ -225,31 +222,37 @@ def create_illustrated_fb2(original_path, chunks, book_name, output_path):
                 print(f"Ошибка при чтении изображения {image_file_path}: {e}")
                 continue
 
-        # Вставляем изображения перед соответствующими секциями
-        if sections and len(binary_images) > 0:
-            # Вставляем изображения перед секциями
-            for i, section in enumerate(sections[:len(binary_images)]):
-                # Находим первый элемент в секции, перед которым вставим изображение
-                first_element = list(section)[0] if len(list(section)) > 0 else None
-
-                if first_element is not None:
+        # Вставляем изображения в книгу
+        if binary_images:
+            if sections and len(sections) > 0:
+                # Если есть секции, вставляем изображения перед секциями
+                for i, section in enumerate(sections[:len(binary_images)]):
                     # Создаем элемент с изображением
                     image_p = ET.Element(f'{{{namespaces["fb"]}}}p')
                     image_elem = ET.SubElement(image_p, f'{{{namespaces["fb"]}}}image')
                     image_elem.set(f'{{{namespaces["l"]}}}href', f"#{binary_images[i]}")
 
-                    # Вставляем изображение перед первым элементом секции
+                    # Вставляем изображение в начало секции
                     section.insert(0, image_p)
-        else:
-            # Если нет секций, вставляем все изображения в начало тела
-            for image_id in binary_images:
-                # Создаем элемент с изображением
-                image_p = ET.Element(f'{{{namespaces["fb"]}}}p')
-                image_elem = ET.SubElement(image_p, f'{{{namespaces["fb"]}}}image')
-                image_elem.set(f'{{{namespaces["l"]}}}href', f"#{image_id}")
 
-                # Вставляем изображение в начало тела
-                body.insert(0, image_p)
+                # Если изображений больше, чем секций, добавляем оставшиеся в конец последней секции
+                if len(binary_images) > len(sections):
+                    last_section = sections[-1] if sections else body
+                    for i in range(len(sections), len(binary_images)):
+                        image_p = ET.Element(f'{{{namespaces["fb"]}}}p')
+                        image_elem = ET.SubElement(image_p, f'{{{namespaces["fb"]}}}image')
+                        image_elem.set(f'{{{namespaces["l"]}}}href', f"#{binary_images[i]}")
+                        last_section.append(image_p)
+            else:
+                # Если нет секций, вставляем все изображения в начало тела
+                for image_id in binary_images:
+                    # Создаем элемент с изображением
+                    image_p = ET.Element(f'{{{namespaces["fb"]}}}p')
+                    image_elem = ET.SubElement(image_p, f'{{{namespaces["fb"]}}}image')
+                    image_elem.set(f'{{{namespaces["l"]}}}href', f"#{image_id}")
+
+                    # Вставляем изображение в начало тела
+                    body.insert(0, image_p)
 
         # Сохраняем обновлённый FB2
         tree.write(output_path, encoding='utf-8', xml_declaration=True)
@@ -279,7 +282,8 @@ def create_illustrated_txt(original_path, chunks, book_name, output_path, chunk_
     illustrated_text = ""
 
     # Добавляем изображения перед каждым блоком текста
-    for i in range(len(chunks)):
+    total_chunks = len(chunks)
+    for i in range(total_chunks):
         # Добавляем изображение перед блоком
         image_path = f"illustrations/{book_name}_block_{i + 1}.png"
         illustrated_text += f"[Иллюстрация: {image_path}]\n\n"
