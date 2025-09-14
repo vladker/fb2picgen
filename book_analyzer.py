@@ -4,6 +4,7 @@ import os
 import re
 import chardet
 from pathlib import Path
+from datetime import datetime
 from llama_cpp import Llama
 
 
@@ -36,9 +37,14 @@ def prepare_context(text, max_chars=12000):
 
 
 def save_prompt(book_title, prompt, output_dir="./prompts"):
-    """Сохраняет промт в файл"""
+    """Сохраняет промт в файл с новым форматом имени, включающим дату и время"""
     Path(output_dir).mkdir(exist_ok=True)
-    filename = f"{re.sub('[^a-zA-Z0-9]', '_', book_title)}_lora_prompt.txt"
+
+    # Получаем текущую дату и время в формате DDMMYYHHMMSS
+    current_time = datetime.now().strftime("%d%m%y%H%M%S")
+
+    # Формируем имя файла: LoRa_BOOKNAME_DDMMYYHHMMSS.txt
+    filename = f"LoRa_{re.sub('[^a-zA-Z0-9]', '_', book_title)}_{current_time}.txt"
     filepath = os.path.join(output_dir, filename)
 
     with open(filepath, 'w', encoding='utf-8') as f:
@@ -90,13 +96,15 @@ def generate_prompt_with_llm(book_content, model_path):
    - Как стиль адаптируется под разные типы сцен (батальные, диалоговые, пейзажные)
    - Универсальность для различных персонажей и локаций
 
-8. ТЕХНИЧЕСКИЕ СПЕЦИФИКАЦИИ ДЛЯ LORA:
+8. ТЕХНИЧЕСКИЕ СПЕЦИФИКАЦИИ ДЛА LORA:
    - Рекомендации по весам и параметрам
    - Совместимость с различными моделями Stable Diffusion
    - Возможные комбинации с другими LoRA
 
 Создай единый, целостный промт, который обеспечит согласованность визуального стиля 
 как будто все иллюстрации выполнены одним художником-визионером.
+
+ВАЖНО: Не включай в ответ никакие блоки "think" или размышления. Твой ответ должен содержать только финальный промт на английском языке.
 
 Книга для анализа:
 """
@@ -116,7 +124,7 @@ def generate_prompt_with_llm(book_content, model_path):
     response = llm.create_chat_completion(
         messages=[
             {"role": "system",
-             "content": "Ты — искусный арт-директор и аналитик художественных стилей с глубоким пониманием визуального сторителлинга."},
+             "content": "Ты — искусный арт-директор и аналитик художественных стилей с глубоким пониманием визуального сторителлинга. Твоя задача - создать детальный промт для LoRA на английском языке, без каких-либо блоков 'think' или размышлений."},
             {"role": "user", "content": full_prompt}
         ],
         max_tokens=8000,  # Увеличено для генерации длинного промта
@@ -124,7 +132,16 @@ def generate_prompt_with_llm(book_content, model_path):
         stop=["###"],
     )
 
-    return response['choices'][0]['message']['content'].strip()
+    # Получаем ответ и удаляем возможные блоки think
+    prompt = response['choices'][0]['message']['content'].strip()
+
+    # Удаляем блоки think (если они есть)
+    prompt = re.sub(r'\(think:[^)]*\)', '', prompt)  # Удаляем (think:...)
+    prompt = re.sub(r'\[think:[^\]]*\]', '', prompt)  # Удаляем [think:...]
+    prompt = re.sub(r'think:', '', prompt)  # Удаляем оставшиеся think:
+    prompt = re.sub(r'\s+', ' ', prompt)  # Убираем лишние пробелы
+
+    return prompt.strip()
 
 
 def main():

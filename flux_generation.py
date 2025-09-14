@@ -65,8 +65,8 @@ def generate_image_from_prompt(prompt, output_path="generated_image.png"):
         # Генерация изображения с оптимизированными параметрами
         image = pipe(
             prompt=short_prompt,
-            height=512,  # Оптимальное разрешение для баланса качества/памяти
-            width=512,
+            height=256,  # Оптимальное разрешение для баланса качества/памяти
+            width=256,
             guidance_scale=3.5,
             num_inference_steps=20,
             max_sequence_length=77,
