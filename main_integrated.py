@@ -55,7 +55,7 @@ def process_book_with_illustrations(book_path, model_path, chunk_size=200):
 
     # Генерация LoRA промта
     print("Генерация LoRA промта...")
-    lora_prompt = generate_lora_prompt(text[:5000], model_path)  # Используем первые 5000 символов для контекста
+    lora_prompt = generate_lora_prompt(text[:200000], model_path)  # Увеличено до 200000 символов
 
     if not lora_prompt:
         print("Ошибка: не удалось сгенерировать LoRA промт")

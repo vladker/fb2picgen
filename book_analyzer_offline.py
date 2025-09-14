@@ -27,7 +27,7 @@ def convert_fb2_to_text(fb2_path):
     content = re.sub('\s+', ' ', content)
     return content.strip()
 
-def prepare_context(text, max_chars=12000):
+def prepare_context(text, max_chars=200000):  # Увеличено до 200000 символов
     """Подготавливает текст для контекста модели"""
     return text[:max_chars].strip()
 
@@ -142,16 +142,16 @@ def generate_lora_prompt(book_content, model_path):
 Книга для анализа:
 """
 
-    # Ограничиваем длину контекста
-    max_context_length = 8000
+    # Увеличиваем длину контекста для использования всей capacity модели
+    max_context_length = 200000  # Увеличено до 200000 символов
     book_content = book_content[:max_context_length]
 
     full_prompt = f"{system_prompt}\n\n{book_content}"
 
-    # Инициализация модели
+    # Инициализация модели с увеличенным контекстом
     llm = Llama(
         model_path=model_path,
-        n_ctx=16384,
+        n_ctx=262144,  # Увеличен до максимального значения 262144
         n_gpu_layers=-1,
         n_threads=8,
         verbose=False
@@ -206,16 +206,16 @@ def split_text_into_chunks(text, words_per_chunk=200):
 
 def generate_scene_prompt(chunk, model_path):
     """Генерирует промт для конкретного блока текста на английском языке"""
-    # Ограничиваем длину чанка чтобы не превышать лимит контекста
-    max_chunk_length = 8000
+    # Увеличиваем длину чанка для использования всей capacity модели
+    max_chunk_length = 200000  # Увеличено до 200000 символов
     chunk = chunk[:max_chunk_length]
 
     system_prompt = "Ты - опытный иллюстратор. Создай подробное описание визуальной сцены на английском языке для следующего отрывка текста. Описание должно быть достаточно полным (не более 300 символов) и подходить для генерации изображения AI. Используй только ключевые термины через запятую."
 
-    # Инициализация модели
+    # Инициализация модели с увеличенным контекстом
     llm = Llama(
         model_path=model_path,
-        n_ctx=16384,
+        n_ctx=262144,  # Увеличен до максимального значения 262144
         n_gpu_layers=-1,
         n_threads=8,
         verbose=False
