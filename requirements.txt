@@ -1,1 +1,19 @@
-requests
+# Для работы с изображениями и моделями diffusers
+torch>=2.0.0
+diffusers>=0.25.0
+accelerate>=0.20.0
+transformers>=4.35.0
+Pillow>=9.0.0
+
+# Для работы с LLM через llama.cpp
+llama-cpp-python>=0.2.0
+
+# Для определения кодировки файлов
+chardet>=5.0.0
+
+# Для работы с XML (FB2)
+lxml>=4.9.0
+
+# Дополнительные утилиты
+numpy>=1.24.0
+typing_extensions>=4.8.0
